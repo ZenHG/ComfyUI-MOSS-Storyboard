@@ -57,6 +57,8 @@
 #   ·  95/0  tests/test_cross_language.py     JS ↔ Python 预设/校验/elements/canvas/外接稿 差分
 #   ·  22/0  tests/test_panel_assembly.py      逐格拼版 reborder 语义 / 逐格 latent 契约 / 档位提示
 #   · 58/0   tools/check_release_ready.py     发布卫生（凭据 / 公开面 / 元数据 / 打包口径 / 文档清单 / SPDX / 内部称呼 / 双语同步 / Registry 扫描面）
+#                 ⚠ runner 上会少一项：干净 clone 里没有 `.comfy_registry_token`，
+#                 「凭据文件命中忽略规则」那条只在本地跑 ⇒ CI 打的是 57/0，不是漏跑。
 #   · release-preview: 上面这些 + pyproject 元数据纪律 + `.comfyignore` 打包面 + `make_dist --verify`（干净副本独立装载，16/0）
 #
 # 宿主版本矩阵（job `host-matrix`）：两个**钉住**的 ComfyUI tag，理由见 git 历史：
