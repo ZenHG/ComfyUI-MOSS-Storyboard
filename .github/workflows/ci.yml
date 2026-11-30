@@ -26,6 +26,7 @@
 #   ·  17/0  tests/test_g7_round2.py          G7 第二轮两轮对比器（离线）：四项指标带分母 / 分母为 0 报 n/a / 参数漂移出声
 #   ·  43/0  tests/test_registry_status.py    Comfy Registry 状态跟进（离线注入）：快照原子落盘 / check 退出码 / 坏 JSON
 #   ·   5/0  tests/test_release_verify.py     发布器 registry 判定：只有 Active 算发布完成，Pending/Flagged 不算
+#   ·  12/0  tests/test_release_tripwire.py   S20 扫描面自检：注释/字符串不算命中 · 空理由红 · 数量漂移红 · 过期条目红
 #   · 365/0  tests/test_smith_ir.py           IR 编译层：7 后端方言 / 6 条不变式 / 往返 / 分解对账 / 结构化方言判据 / 覆盖率
 #   ·  21/0  tests/test_expand_steps.py       扩写三拆：补全/翻译/改写各自的判据、开关、归因（假 LLM，零 GPU）
 #   ·  65/0  tests/test_h3_six.py             H3 全参考六段式：3 段真稿字节往返 / 17 错误码 / profile 并存 / lint 接线 / H3-PARAM 误报边界
@@ -55,7 +56,7 @@
 #   · 160/0  tools/check_editor_ui.py         编辑器接线 / 语法 / 词表 / 互操作 / 层级对齐 / 分布与等大 / 滚轮与旧稿错位守卫
 #   ·  95/0  tests/test_cross_language.py     JS ↔ Python 预设/校验/elements/canvas/外接稿 差分
 #   ·  22/0  tests/test_panel_assembly.py      逐格拼版 reborder 语义 / 逐格 latent 契约 / 档位提示
-#   · 54/0   tools/check_release_ready.py     发布卫生（凭据 / 公开面 / 元数据 / 打包口径 / 文档清单 / SPDX / 内部称呼 / 双语同步）
+#   · 58/0   tools/check_release_ready.py     发布卫生（凭据 / 公开面 / 元数据 / 打包口径 / 文档清单 / SPDX / 内部称呼 / 双语同步 / Registry 扫描面）
 #   · release-preview: 上面这些 + pyproject 元数据纪律 + `.comfyignore` 打包面 + `make_dist --verify`（干净副本独立装载，16/0）
 #
 # 宿主版本矩阵（job `host-matrix`）：两个**钉住**的 ComfyUI tag，理由见 git 历史：
@@ -170,6 +171,8 @@ jobs:
         run: python tests/test_registry_status.py
       - name: 发布器 registry 判定（Active / Pending / Flagged / 缺失）
         run: python tests/test_release_verify.py
+      - name: Registry 扫描面自检（S20 例外表 / 空理由 / 漂移 / 过期）
+        run: python tests/test_release_tripwire.py
       - name: 本地预检自身（环境桩 / SKIP≠PASS / --require-all）
         run: python tests/test_ci_preflight.py
       - name: 覆盖率闸自身（基线绿 + 红时点名事实）

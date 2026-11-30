@@ -52,7 +52,7 @@ python tools/host_loader_check.py         # 19 项：走宿主 load_custom_node
 python tools/check_ui_workflow.py examples/*.json tests/fixtures/moss-storyboard-*.json   # 共 210 项（11 个示例 + 2 个夹具）：连线 + 槽位；不带文件参数只查内建那一份 = 17 项
 python tools/check_frontend.py            # 21 项：前端词表/语法/接线/标题可换语言/**汉化完整**（参数标签 / 枚举取值 / 编辑器文案 / 节点显示名 / 中文 tooltip）
 python tools/check_editor_ui.py           # 160 项：编辑器接线 / 语法 / 词表 / 互操作 / 层级对齐 / 最终提示词 / 占位守卫 / 滚轮跨平台守卫 / 旧稿错位守卫 / 界面文案中英齐全
-python tools/check_release_ready.py       # 54 项：**发布前**开源卫生（凭据 / 两个公开面的路径 / 打包口径 / 元数据 / 发布说明 / 提交信息 / 内部称呼 / 黑名单是否随仓库走 / 二进制元数据 / 临时产物 / 提交格式 / SPDX / **文档清单与实物一致**：参数表覆盖全部入参、每个示例都被点名、示例引用的图要么在仓库要么写明自备、报错表原文逐字可查 / **中英 README 节级同步**）
+python tools/check_release_ready.py       # 58 项：**发布前**开源卫生（凭据 / 两个公开面的路径 / 打包口径 / 元数据 / 发布说明 / 提交信息 / 内部称呼 / 黑名单是否随仓库走 / 二进制元数据 / 临时产物 / 提交格式 / SPDX / **文档清单与实物一致**：参数表覆盖全部入参、每个示例都被点名、示例引用的图要么在仓库要么写明自备、报错表原文逐字可查 / **中英 README 节级同步** / **Registry 扫描面**：发包内的环境·进程构造只许有已复核的那些）
 node   tools/ui_smoke.mjs                 # 38 项：**无头浏览器真机**（扩展是否执行 / 只动本包节点 / 编辑器语义分层 / 预览可见 / 占位确认 / 删除与分布按钮接线）
 node   tools/ui_widget_compat.mjs         # 14 项：**真机**旧稿错位修复（对齐稿不动 / 错位稿归位 / **刷新后**仍不红 / 存出去再打开）
 node   tools/ui_llm_panel.mjs            # 57 项：**真机** LLM 面板（开关条置顶 / 悬停不抖 / 默认常驻 5 项 / 单组视图 / 已改点 / 已接线参数不被藏 / 存档逐位不变 / 按 task 动态常驻与 inert 标注 / api 冷载入聚焦 / 切组焦点保护 / 只动本节点）
@@ -119,7 +119,7 @@ python tools/ci_preflight.py --require-all --with-gpu   # 发布前全量（会�
 3. **示例/装载**（碰到 `examples/`、`nodes.py` 参数、打包面时必跑）：
    `python tools/check_ui_workflow.py examples/*.json tests/fixtures/moss-storyboard-*.json`
    （210 项）+ `python tools/make_dist.py --out dist/moss --verify`（16/0）。
-4. **发布前**：`python tools/check_release_ready.py`（54 项）+ `ci_preflight.py --require-all`（真机）。
+4. **发布前**：`python tools/check_release_ready.py`（58 项）+ `ci_preflight.py --require-all`（真机）。
    只加后端/方言 = 只改 YAML 的改动也要过第 3 步（示例槽位与干净装载是最容易静默坏的地方）。
 
 `smoke_nodes.py` / `host_loader_check.py` / `check_ui_workflow.py` / `ci_preflight.py` 需要宿主：

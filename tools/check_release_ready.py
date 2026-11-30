@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import collections
 import getpass
 import glob
 import io
@@ -27,6 +28,7 @@ import re
 import struct
 import subprocess
 import sys
+import tokenize
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOKEN_FILE = os.path.join(ROOT, ".comfy_registry_token")
@@ -828,6 +830,92 @@ def s19_docs_sync() -> None:
           not problems, detail)
 
 
+# --------------------------------------------------------------------------- S20 扫描面
+#: Registry 的自动扫描对「运行时会读环境 / 起进程」这类构造有反应。
+#: 事实（2026-12-01 实测 `tools/registry_status.py check`）：节点 Active，**全部历史版本
+#: 都是 `NodeVersionStatusFlagged`**（= 自动扫描有发现、等待安全复核），公开 API 的
+#: `status_reason` 为空 —— 具体命中项只在 Registry 团队的私有频道。所以这条闸**不猜原因**，
+#: 只做两件事：把扫描面固定成可复跑的报表 + 阻止新增。
+#:
+#: 口径：只看 `.comfyignore` 之后真正进包的文件（与 S4 同一份规则）；`.py` 先剥掉注释与
+#: 字符串再匹配 —— 否则文档里写一句 `os.environ` 就假红（本仓注释里到处在讲这些开关）。
+TRIPWIRE_CATEGORIES = (
+    ("env", re.compile(r"\bos\s*\.\s*(?:environ|getenv)\b")),
+    ("os.system", re.compile(r"\bos\s*\.\s*system\s*\(")),
+    ("subprocess", re.compile(r"\bsubprocess\s*\.\s*(?:run|Popen|call|check_call|check_output)\s*\(")),
+    ("eval/exec", re.compile(r"\b(?:eval|exec)\s*\(")),
+    ("shell=True", re.compile(r"shell\s*=\s*True")),
+)
+
+#: 已复核的既有命中：`<路径>:<类别>` → (本版命中数, 为什么必须留)。
+#: 🔴 三条自检，缺一条这张表就是后门：理由是空判红；条目不再命中判红；命中数与登记不符判红
+#:    （**写成等号而不是上限**：少一处也要改表，否则表会慢慢变成"历史文档"，
+#:     不再是"当前扫描面"）。
+TRIPWIRE_ALLOW = {
+    "core/facemask.py:env": (1, "MOSS_INSIGHTFACE_ROOT 指向用户自装的 insightface 权重"),
+    "moss_llm/__init__.py:subprocess": (1, "探 `llama-server --version` 判断二进制是否可用"),
+    "moss_llm/nodes.py:env": (1, "MOSS_LLM_API_KEY 由环境提供，不落工作流 JSON"),
+    "moss_llm/protocols.py:env": (1, "MOSS_LLM_EXTRA_HEADERS 给外部 API 追加请求头"),
+    "moss_llm/runtime_install.py:env": (8, "运行时目录 / 镜像链 / 后端 / SystemRoot 等安装开关"),
+    "moss_llm/runtime_install.py:subprocess": (5, "探测 GPU 与已装二进制版本（驱动 / lspci / --version）"),
+    "moss_llm/server.py:env": (4, "LLAMA_CPP_HOME、运行时目录，以及传给子进程的环境副本"),
+    "moss_llm/server.py:subprocess": (3, "拉起并探测本地 llama-server（这是 LLM 节点的本体）"),
+    "moss_llm/smith/paths.py:env": (3, "模型目录搜索路径，含旧变量名兼容"),
+}
+
+
+def strip_py(text: str) -> str:
+    """只留代码 token：注释与字符串不参与匹配（否则文档式假红）。
+
+    `TokenError` 是在**迭代**时抛的（`generate_tokens` 只构造生成器），所以整个收集
+    过程都要在 try 里，否则坏语法会直接崩调用方 —— 本仓 S1 的教训是"缺文件要响"，
+    这里同理：解析不了就返回原文（宁可假红，不要静默放过）。
+    """
+    try:
+        toks = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError):
+        return text
+    return " ".join(t.string for t in toks if t.type not in (tokenize.COMMENT, tokenize.STRING))
+
+
+def code_only(rel: str) -> str:
+    text = read(rel)
+    return strip_py(text) if rel.lower().endswith(".py") else text
+
+
+def s20_registry_scan(files: list[str]) -> None:
+    say("\nS20 Registry 扫描面（发布包内的环境 / 进程构造）")
+    rules = comfyignore_rules()
+    shipped = [f for f in files if not ignored(f, rules) and f.lower().endswith(".py")]
+    if not check("打包面有 .py 可扫（口径没跑空）", bool(shipped), "%d 个" % len(shipped)):
+        return
+
+    found: dict[str, int] = {}
+    by_cat: collections.Counter = collections.Counter()
+    for rel in shipped:
+        body = code_only(rel)
+        for cat, rx in TRIPWIRE_CATEGORIES:
+            n = len(rx.findall(body))
+            if n:
+                found["%s:%s" % (rel, cat)] = n
+                by_cat[cat] += n
+
+    say("  扫描面 %d 个包内 .py；命中 %s"
+        % (len(shipped), "、".join("%s×%d" % (c, by_cat[c]) for c in sorted(by_cat)) or "无"))
+
+    new = ["%s（%d 处）" % (k, n) for k, n in sorted(found.items()) if k not in TRIPWIRE_ALLOW]
+    check("发布包内没有未复核的环境 / 进程构造", not new, "；".join(new[:6]))
+
+    blank = [k for k, (_n, why) in TRIPWIRE_ALLOW.items() if not (why or "").strip()]
+    check("例外表每条都写了理由（空理由 = 后门）", not blank, "；".join(blank[:6]))
+
+    stale = [k for k in TRIPWIRE_ALLOW if k not in found]
+    drifted = ["%s 登记 %d 实际 %d" % (k, cap, found[k]) for k, (cap, _w) in TRIPWIRE_ALLOW.items()
+               if k in found and found[k] != cap]
+    check("例外表与当前扫描面一一对应（无过期条目、无数量漂移）",
+          not stale and not drifted, "；".join((stale + drifted)[:6]))
+
+
 def main() -> int:
     say("MOSS Storyboard · 发布前开源卫生检查")
     say("=" * 64)
@@ -856,6 +944,7 @@ def main() -> int:
     s17_binary_meta(files)
     s18_doc_facts()
     s19_docs_sync()
+    s20_registry_scan(files)
 
     say("\n" + "=" * 64)
     say("结果：通过 %d / 失败 %d" % (len(PASS), len(FAIL)))
